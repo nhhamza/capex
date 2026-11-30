@@ -5,7 +5,7 @@
   "description": "Express backend for billing with Stripe",
   "main": "server.js",
   "engines": {
-    "node": "20"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "node --watch server.js",
