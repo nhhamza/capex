@@ -35,6 +35,7 @@ import {
 } from "@/modules/properties/types";
 import { getMonthlyRentForDate } from "@/modules/properties/calculations";
 import { exportToExcel, exportToPDF } from "@/modules/expenses/exportUtils";
+import { getAnnualPropertySummary } from "@/modules/expenses/annualSummary";
 import { exportTaxReportToExcel, exportTaxReportToPDF } from "./taxExportUtils";
 import { formatCurrency } from "@/utils/format";
 import { ShareableReport } from "./ShareableReportComponent";
@@ -369,6 +370,41 @@ export function ReportsPage() {
       });
     }
 
+    const reportCurrentYear = new Date().getFullYear();
+    const earliestYear = Math.max(
+      reportCurrentYear - 50,
+      Math.min(
+        reportCurrentYear,
+        ...availableYears.map((year) => Number(year)).filter(Number.isFinite),
+      ),
+    );
+    const reportYears =
+      selectedYear === "all"
+        ? Array.from(
+            { length: reportCurrentYear - earliestYear + 1 },
+            (_, index) => earliestYear + index,
+          )
+        : [Number(selectedYear)];
+    const reportProperties = properties.filter(
+      (property) =>
+        selectedPropertyId === "all" || property.id === selectedPropertyId,
+    );
+    const annualSummaries = reportYears.flatMap((year) =>
+      reportProperties.map((property) =>
+        getAnnualPropertySummary({
+          property,
+          leases,
+          rooms:
+            dashboardData?.rooms?.filter(
+              (room: any) => room.propertyId === property.id,
+            ) ?? [],
+          oneOffExpenses: filteredExpenses,
+          recurringExpenses: filteredRecurring,
+          year,
+        }),
+      ),
+    );
+
     trackReportExported("excel");
     exportToPDF({
       expenses: filteredExpenses,
@@ -376,6 +412,7 @@ export function ReportsPage() {
       properties,
       year: selectedYear,
       propertyId: selectedPropertyId,
+      annualSummaries,
     });
   };
 

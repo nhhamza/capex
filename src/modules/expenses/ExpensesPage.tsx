@@ -4,11 +4,6 @@ import {
   Button,
   Paper,
   Typography,
-  FormControl,
-  InputLabel,
-  Select,
-  MenuItem,
-  Grid,
   Chip,
   IconButton,
   Tooltip,
@@ -27,10 +22,12 @@ import {
   downloadAttachment,
 } from "@/modules/properties/api";
 import { Property, OneOffExpense } from "@/modules/properties/types";
+import { Lease, RecurringExpense, Room } from "@/modules/properties/types";
 import { Money } from "@/components/Money";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ExpenseFormDialog } from "./ExpenseFormDialog";
 import { formatDate } from "@/utils/date";
+import { AnnualExpensesDashboard } from "./AnnualExpensesDashboard";
 
 const categoryLabels: Record<string, string> = {
   renovation: "Reforma",
@@ -48,9 +45,18 @@ export function ExpensesPage() {
   const { userDoc } = useAuth();
   const [properties, setProperties] = useState<Property[]>([]);
   const [expenses, setExpenses] = useState<OneOffExpense[]>([]);
+  const [recurringExpenses, setRecurringExpenses] = useState<
+    RecurringExpense[]
+  >([]);
+  const [leases, setLeases] = useState<Lease[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
   const [filteredExpenses, setFilteredExpenses] = useState<OneOffExpense[]>([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("all");
-  const [selectedYear, setSelectedYear] = useState<string>("all");
+  const [selectedYear, setSelectedYear] = useState<string>(
+    String(new Date().getFullYear()),
+  );
+  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [selectedType, setSelectedType] = useState("all");
   const [loading, setLoading] = useState(true);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -68,6 +74,9 @@ export function ExpensesPage() {
 
       setProperties(data.properties);
       setExpenses(data.oneOffExpenses);
+      setRecurringExpenses(data.recurringExpenses);
+      setLeases(data.leases);
+      setRooms(data.rooms);
     } catch (error) {
       console.error("Error loading data:", error);
     } finally {
@@ -91,13 +100,27 @@ export function ExpensesPage() {
 
     if (selectedYear !== "all") {
       filtered = filtered.filter((exp) => {
-        const expYear = new Date(exp.date).getFullYear().toString();
-        return expYear === selectedYear;
+        return (
+          exp.date &&
+          new Date(exp.date).getFullYear().toString() === selectedYear
+        );
       });
     }
 
+    if (selectedCategory !== "all") {
+      filtered = filtered.filter((exp) => exp.category === selectedCategory);
+    }
+
+    if (selectedType === "fixed") filtered = [];
+
     setFilteredExpenses(filtered);
-  }, [expenses, selectedPropertyId, selectedYear]);
+  }, [
+    expenses,
+    selectedPropertyId,
+    selectedYear,
+    selectedCategory,
+    selectedType,
+  ]);
 
   const handleDelete = async () => {
     if (!deleteId) return;
@@ -133,32 +156,6 @@ export function ExpensesPage() {
     return prop?.address || "N/A";
   };
 
-  // Calculate totals
-  const totalExpenses = filteredExpenses.reduce(
-    (sum, exp) => sum + exp.amount,
-    0,
-  );
-  const deductibleTotal = filteredExpenses
-    .filter((exp) => exp.isDeductible !== false)
-    .reduce((sum, exp) => sum + exp.amount, 0);
-
-  // Get available years - always show current year + last 3 years
-  const currentYear = new Date().getFullYear();
-  const defaultYears = [
-    currentYear.toString(),
-    (currentYear - 1).toString(),
-    (currentYear - 2).toString(),
-    (currentYear - 3).toString(),
-  ];
-
-  const expenseYears = Array.from(
-    new Set(expenses.map((exp) => new Date(exp.date).getFullYear().toString())),
-  );
-
-  const availableYears = Array.from(
-    new Set([...defaultYears, ...expenseYears]),
-  ).sort((a, b) => parseInt(b) - parseInt(a));
-
   // Sort expenses by date descending
   const sortedExpenses = [...filteredExpenses].sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
@@ -167,117 +164,27 @@ export function ExpensesPage() {
   return (
     <Box>
       <Box sx={{ display: "flex", justifyContent: "space-between", mb: 3 }}>
-        <Typography variant="h4">Gastos y Reparaciones Puntuales</Typography>
+        <Typography variant="h4">Gastos y resumen anual</Typography>
         <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
           Nuevo Gasto
         </Button>
       </Box>
 
-      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: 3 }}>
-        <Grid container spacing={2} alignItems="stretch">
-          <Grid item xs={12} sm={4}>
-            <FormControl fullWidth>
-              <InputLabel>Vivienda</InputLabel>
-              <Select
-                value={selectedPropertyId}
-                label="Vivienda"
-                onChange={(e) => setSelectedPropertyId(e.target.value)}
-                sx={{ minHeight: 48 }}
-              >
-                <MenuItem value="all">Todas las viviendas</MenuItem>
-                {properties.map((prop) => (
-                  <MenuItem key={prop.id} value={prop.id}>
-                    {prop.address}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Grid>
-
-          <Grid item xs={12} sm={3}>
-            <FormControl fullWidth>
-              <InputLabel>Año</InputLabel>
-              <Select
-                value={selectedYear}
-                label="Año"
-                onChange={(e) => setSelectedYear(e.target.value)}
-                sx={{ minHeight: 48 }}
-              >
-                <MenuItem value="all">Todos los años</MenuItem>
-                {availableYears.map((year) => (
-                  <MenuItem key={year} value={year}>
-                    {year}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Grid>
-
-          <Grid item xs={12} sm={5}>
-            <Grid container spacing={2}>
-              <Grid item xs={6}>
-                <Paper
-                  elevation={0}
-                  sx={{
-                    p: 1.5,
-                    bgcolor: "rgba(244, 67, 54, 0.08)",
-                    borderRadius: 1,
-                    height: "100%",
-                  }}
-                >
-                  <Typography
-                    variant="caption"
-                    display="block"
-                    color="text.secondary"
-                    sx={{ fontSize: { xs: "0.7rem", sm: "0.75rem" } }}
-                  >
-                    Total Gastos
-                  </Typography>
-                  <Typography
-                    variant="h6"
-                    sx={{
-                      fontSize: { xs: "1rem", sm: "1.25rem" },
-                      fontWeight: "bold",
-                    }}
-                  >
-                    <Money amount={totalExpenses} />
-                  </Typography>
-                </Paper>
-              </Grid>
-              <Grid item xs={6}>
-                <Paper
-                  elevation={0}
-                  sx={{
-                    p: 1.5,
-                    bgcolor: "rgba(76, 175, 80, 0.08)",
-                    borderRadius: 1,
-                    height: "100%",
-                  }}
-                >
-                  <Typography
-                    variant="caption"
-                    display="block"
-                    color="text.secondary"
-                    sx={{ fontSize: { xs: "0.7rem", sm: "0.75rem" } }}
-                  >
-                    Total Deducible
-                  </Typography>
-                  <Typography
-                    variant="h6"
-                    color="success.main"
-                    sx={{
-                      fontSize: { xs: "1rem", sm: "1.25rem" },
-                      fontWeight: "bold",
-                    }}
-                  >
-                    <Money amount={deductibleTotal} />
-                  </Typography>
-                </Paper>
-              </Grid>
-            </Grid>
-          </Grid>
-        </Grid>
-      </Paper>
+      <AnnualExpensesDashboard
+        properties={properties}
+        expenses={expenses}
+        recurringExpenses={recurringExpenses}
+        leases={leases}
+        rooms={rooms}
+        selectedYear={selectedYear}
+        onYearChange={setSelectedYear}
+        selectedPropertyId={selectedPropertyId}
+        onPropertyChange={setSelectedPropertyId}
+        selectedCategory={selectedCategory}
+        onCategoryChange={setSelectedCategory}
+        selectedType={selectedType}
+        onTypeChange={setSelectedType}
+      />
 
       {/* Expenses List - Compact Design */}
       <Paper sx={{ p: 0, overflow: "hidden" }}>
