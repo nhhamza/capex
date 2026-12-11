@@ -1,7 +1,10 @@
 // app.js (ESM) - COPY/PASTE FULL FILE
 import express from "express";
 import Stripe from "stripe";
-import admin from "firebase-admin";
+import { cert, getApp, initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
+import { getStorage } from "firebase-admin/storage";
 import cors from "cors";
 import dotenv from "dotenv";
 import multer from "multer";
@@ -29,6 +32,7 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || "sk_test_missing", {
 
 // -------------------- Firebase Admin --------------------
 let firebaseReady = true;
+let firebaseApp = null;
 
 let projectId = process.env.FIREBASE_PROJECT_ID;
 let storageBucket = process.env.FIREBASE_STORAGE_BUCKET;
@@ -42,8 +46,8 @@ try {
     projectId = projectId || serviceAccount.project_id;
     storageBucket = storageBucket || serviceAccount.storage_bucket;
 
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
+    initializeApp({
+      credential: cert(serviceAccount),
       projectId,
       storageBucket:
         storageBucket || (projectId ? `${projectId}.appspot.com` : undefined),
@@ -57,30 +61,31 @@ try {
     console.log(
       "Initializing Firebase Admin with local ./serviceAccountKey.json ...",
     );
-    admin.initializeApp({
-      credential: admin.credential.cert("./serviceAccountKey.json"),
+    initializeApp({
+      credential: cert("./serviceAccountKey.json"),
       projectId,
       storageBucket:
         storageBucket || (projectId ? `${projectId}.appspot.com` : undefined),
     });
   }
 
+  firebaseApp = getApp();
   firebaseReady = true;
   console.log("Firebase Admin initialized successfully", {
-    projectId: admin.app().options.projectId,
-    storageBucket: admin.app().options.storageBucket,
+    projectId: firebaseApp.options.projectId,
+    storageBucket: firebaseApp.options.storageBucket,
   });
 } catch (error) {
   console.error("Failed to initialize Firebase Admin:", error);
   firebaseReady = false;
 }
 
-const db = firebaseReady ? admin.firestore() : null;
+const db = firebaseReady ? getFirestore(firebaseApp) : null;
 
 let bucket = null;
 if (firebaseReady) {
   try {
-    bucket = admin.storage().bucket();
+    bucket = getStorage(firebaseApp).bucket();
     console.log("Firebase Storage bucket initialized:", bucket.name);
   } catch (err) {
     console.error(
@@ -462,7 +467,7 @@ async function requireAuth(req, res, next) {
     const token = header.startsWith("Bearer ") ? header.slice(7) : null;
     if (!token) return res.status(401).json({ error: "Missing Bearer token" });
 
-    const decoded = await admin.auth().verifyIdToken(token);
+    const decoded = await getAuth(firebaseApp).verifyIdToken(token);
     req.user = {
       uid: decoded.uid,
       email: decoded.email || null,
@@ -637,8 +642,8 @@ app.get("/api/health/storage", async (req, res) => {
     hasBucket: !!bucket,
     bucketName: bucket?.name || null,
     storageBucketEnv: process.env.FIREBASE_STORAGE_BUCKET || null,
-    projectId: admin.app()?.options?.projectId || null,
-    configuredStorageBucket: admin.app()?.options?.storageBucket || null,
+    projectId: firebaseApp?.options?.projectId || null,
+    configuredStorageBucket: firebaseApp?.options?.storageBucket || null,
   };
 
   if (!firebaseReady) {
@@ -926,7 +931,7 @@ app.post("/api/auth/google", async (req, res) => {
         existing.lastSignInTime = lastSignInTime;
 
         // Create custom token
-        const customToken = await admin.auth().createCustomToken(uid);
+        const customToken = await getAuth(firebaseApp).createCustomToken(uid);
 
         return {
           alreadyInitialized: true,
@@ -939,7 +944,7 @@ app.post("/api/auth/google", async (req, res) => {
       // New user: create Firebase user + Firestore doc + organization
       try {
         // Create Firebase user
-        await admin.auth().createUser({
+        await getAuth(firebaseApp).createUser({
           uid,
           email,
           displayName: name || email.split("@")[0],
@@ -992,7 +997,7 @@ app.post("/api/auth/google", async (req, res) => {
       tx.set(userRef, userDoc);
 
       // Create custom token for client-side signin
-      const customToken = await admin.auth().createCustomToken(uid);
+      const customToken = await getAuth(firebaseApp).createCustomToken(uid);
 
       return {
         alreadyInitialized: false,
