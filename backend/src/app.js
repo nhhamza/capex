@@ -158,6 +158,22 @@ async function getUserDoc(uid) {
   return snap.exists ? { id: snap.id, ...snap.data() } : null;
 }
 
+async function getAuthLastSignInTimes(userIds) {
+  const lastSignInTimes = new Map();
+
+  for (let i = 0; i < userIds.length; i += 100) {
+    const { users } = await admin
+      .auth()
+      .getUsers({ uids: userIds.slice(i, i + 100) });
+
+    for (const user of users) {
+      lastSignInTimes.set(user.uid, user.metadata.lastSignInTime || null);
+    }
+  }
+
+  return lastSignInTimes;
+}
+
 // -------------------- Upload --------------------
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -694,46 +710,23 @@ app.get(
         .orderBy("createdAt", "desc")
         .get();
 
-      const orgs = await Promise.all(
+      const organizationData = await Promise.all(
         orgsSnap.docs.map(async (doc) => {
           const orgId = doc.id;
           const orgData = doc.data();
 
-          // Get billing info
-          const billingSnap = await billingDocRef(orgId).get();
+          const [billingSnap, usersSnap, propertiesSnap] = await Promise.all([
+            billingDocRef(orgId).get(),
+            db
+              .collection("users")
+              .where("organizationId", "==", orgId)
+              .get(),
+            db
+              .collection("properties")
+              .where("organizationId", "==", orgId)
+              .get(),
+          ]);
           const billing = billingSnap.exists ? billingSnap.data() : {};
-
-          // Count users and determine latest sign-in across the org
-          const usersSnap = await db
-            .collection("users")
-            .where("organizationId", "==", orgId)
-            .get();
-
-          const userIds = usersSnap.docs.map((userDoc) => userDoc.id);
-          const usersCount = userIds.length;
-
-          let lastSignInTime = null;
-          if (userIds.length) {
-            const signInTimes = usersSnap.docs
-              .map((doc) => doc.data().lastSignInTime)
-              .filter(Boolean);
-
-            if (signInTimes.length) {
-              lastSignInTime = signInTimes.reduce((latest, current) => {
-                return new Date(latest).getTime() > new Date(current).getTime()
-                  ? latest
-                  : current;
-              });
-            }
-          }
-
-          // Count properties
-          const propertiesSnap = await db
-            .collection("properties")
-            .where("organizationId", "==", orgId)
-            .get();
-
-          const propertiesCount = propertiesSnap.size;
 
           return {
             id: orgId,
@@ -743,12 +736,29 @@ app.get(
             status: billing.status || "active",
             propertyLimit: billing.propertyLimit || 1,
             seatLimit: billing.seatLimit || 1,
-            usersCount,
-            propertiesCount,
-            lastSignInTime,
+            userIds: usersSnap.docs.map((userDoc) => userDoc.id),
+            usersCount: usersSnap.size,
+            propertiesCount: propertiesSnap.size,
           };
         }),
       );
+      const userIds = [
+        ...new Set(organizationData.flatMap((org) => org.userIds)),
+      ];
+      const lastSignInTimes = await getAuthLastSignInTimes(userIds);
+      const orgs = organizationData.map(({ userIds, ...org }) => {
+        const signInTimes = userIds
+          .map((userId) => lastSignInTimes.get(userId))
+          .filter(Boolean);
+        const lastSignInTime = signInTimes.reduce((latest, current) =>
+          new Date(latest).getTime() > new Date(current).getTime()
+            ? latest
+            : current,
+          null,
+        );
+
+        return { ...org, lastSignInTime };
+      });
 
       return res.json({ organizations: orgs });
     } catch (err) {
@@ -779,10 +789,14 @@ app.get(
         .collection("users")
         .where("organizationId", "==", orgId)
         .get();
+      const lastSignInTimes = await getAuthLastSignInTimes(
+        usersSnap.docs.map((doc) => doc.id),
+      );
 
       const users = usersSnap.docs.map((doc) => ({
         id: doc.id,
         ...doc.data(),
+        lastSignInTime: lastSignInTimes.get(doc.id) || null,
       }));
 
       return res.json({
@@ -1129,8 +1143,17 @@ app.get("/api/users", requireAuth, requireOrg, async (req, res) => {
     for (const d of [...byOrgIdSnap.docs, ...byOrganizationIdSnap.docs]) {
       map.set(d.id, { id: d.id, ...d.data() });
     }
+    const users = Array.from(map.values());
+    const lastSignInTimes = await getAuthLastSignInTimes(
+      users.map((user) => user.id),
+    );
 
-    return res.json({ users: Array.from(map.values()) });
+    return res.json({
+      users: users.map((user) => ({
+        ...user,
+        lastSignInTime: lastSignInTimes.get(user.id) || null,
+      })),
+    });
   } catch (err) {
     console.error("[users] list failed", err);
     return res.status(500).json({ error: "failed to list users" });

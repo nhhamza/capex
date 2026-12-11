@@ -287,6 +287,17 @@ export function AdminPage() {
     });
   };
 
+  const formatDateTime = (isoDate: string) => {
+    if (!isoDate) return "-";
+    return new Date(isoDate).toLocaleString("es-ES", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
   if (loading) {
     return (
       <Box
@@ -591,7 +602,7 @@ export function AdminPage() {
                   }
                   onClick={() => handleSort("lastSignInTime")}
                 >
-                  Última Conexión
+                  Último inicio de sesión
                 </TableSortLabel>
               </TableCell>
               <TableCell>Acciones</TableCell>
@@ -730,7 +741,7 @@ export function AdminPage() {
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2">
-                        {formatDate(org.lastSignInTime || "")}
+                        {formatDateTime(org.lastSignInTime || "")}
                       </Typography>
                     </TableCell>
                     <TableCell>
@@ -765,7 +776,9 @@ export function AdminPage() {
                                   <TableCell>ID de Usuario</TableCell>
                                   <TableCell>Role</TableCell>
                                   <TableCell>Fecha Creación</TableCell>
-                                  <TableCell>Última Conexión</TableCell>
+                                  <TableCell>
+                                    Último inicio de sesión
+                                  </TableCell>
                                 </TableRow>
                               </TableHead>
                               <TableBody>
@@ -795,7 +808,9 @@ export function AdminPage() {
                                       {formatDate(user.createdAt)}
                                     </TableCell>
                                     <TableCell>
-                                      {formatDate(user.lastSignInTime || "")}
+                                      {formatDateTime(
+                                        user.lastSignInTime || "",
+                                      )}
                                     </TableCell>
                                   </TableRow>
                                 ))}
