@@ -42,7 +42,7 @@ const signupSchema = z
       .optional()
       .or(z.literal("")),
     userType: z.enum(["investor", "small_owner"], {
-      required_error: "Selecciona tu perfil",
+      error: "Selecciona tu perfil",
     }),
     orgName: z.string().min(2, "El nombre de la organización es requerido"),
     acceptTerms: z.boolean().refine((val) => val === true, {

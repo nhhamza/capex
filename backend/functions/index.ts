@@ -1,17 +1,10 @@
-import * as admin from "firebase-admin";
-import * as functions from "firebase-functions";
+import { getApps, initializeApp } from "firebase-admin/app";
+import * as functions from "firebase-functions/v1";
 import { createCheckoutSession, stripeWebhook } from "./billing.js";
 import { exportFirestoreData, scheduledBackup } from "./export.js";
 
-// Firebase Functions emulator initializes admin automatically
-// Only initialize in production if needed
-try {
-  if (!admin.apps || admin.apps.length === 0) {
-    admin.initializeApp();
-  }
-} catch (error) {
-  // Emulator already initialized it
-  console.log("Admin already initialized");
+if (getApps().length === 0) {
+  initializeApp();
 }
 
 // Billing functions
