@@ -34,6 +34,7 @@ type User = {
   orgId: string;
   role: "owner" | "member" | "admin";
   createdAt: string;
+  lastSignInTime?: string | null;
   plan?: string;
   propertyCount?: number;
 };
@@ -182,6 +183,19 @@ export function UsersPage() {
     return plan.charAt(0).toUpperCase() + plan.slice(1);
   };
 
+  const formatDateTime = (value?: string | null) => {
+    if (!value) return "-";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "-";
+    return date.toLocaleString("es-ES", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
   return (
     <Box sx={{ maxWidth: 1200, margin: "0 auto", p: { xs: 2, sm: 3 } }}>
       <Box
@@ -248,6 +262,7 @@ export function UsersPage() {
                   <TableCell align="right">Propiedades</TableCell>
                   <TableCell>ID Organización</TableCell>
                   <TableCell>Fecha Creación</TableCell>
+                  <TableCell>Último inicio de sesión</TableCell>
                   <TableCell align="center">Acciones</TableCell>
                 </TableRow>
               </TableHead>
@@ -327,15 +342,10 @@ export function UsersPage() {
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      {user.createdAt
-                        ? new Date(user.createdAt).toLocaleDateString("es-ES", {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : "-"}
+                      {formatDateTime(user.createdAt)}
+                    </TableCell>
+                    <TableCell>
+                      {formatDateTime(user.lastSignInTime)}
                     </TableCell>
                     <TableCell align="center">
                       {isAdmin && (
